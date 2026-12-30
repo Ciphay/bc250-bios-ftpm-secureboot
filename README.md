@@ -20,12 +20,12 @@ Nothing is emulated: the TPM is AMD's own, and the BIOS itself checks the signat
 | Boot, video, TPM and Secure Boot on a real BC-250 | works |
 | Flashing over P3.00, keeping the settings | the resulting image is the same one running on the real board |
 | `tools/flash.sh` | tested on a simulated chip; `check` also tested on a real BC-250 with the Winbond chip |
-| Boards with the Macronix chip | recognized by `tools/flash.sh`, not tested on a real board yet |
+| Boards with the Macronix chip | supported by `tools/flash.sh` and tested on a simulated chip; the exact chip model of the second board below is not confirmed yet |
 | Full image, with factory settings | flashed with `flashrom` on a real BC-250; the chip, read back, was identical to the full image: it booted, found the system by itself, created the TPM from scratch, PCRs checked, and Secure Boot turned on after enrolling the keys |
 | *AMD fTPM configuration* menu | the screen displays correctly on a real BC-250; turning on, turning off and clearing were only tested in a virtual machine with a simulated TPM |
 | IOMMU with `linux/iommu.sh` | the same method runs on a real BC-250 with CachyOS; the script itself was tested in an isolated folder |
 | Flashing with an external programmer | not tested yet |
-| Other BC-250 units | not tested yet |
+| Other BC-250 units | one user flashed a second board, with a different BIOS chip: the BIOS menu opens and shows *TPM 2.0 Device Found*; Linux and Secure Boot on that board are not confirmed yet |
 
 ## Read before flashing
 
