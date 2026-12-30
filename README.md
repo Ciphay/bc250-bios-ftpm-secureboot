@@ -19,7 +19,8 @@ Nothing is emulated: the TPM is AMD's own, and the BIOS itself checks the signat
 |---|---|
 | Boot, video, TPM and Secure Boot on a real BC-250 | works |
 | Flashing over P3.00, keeping the settings | the resulting image is the same one running on the real board |
-| `tools/flash.sh` | tested on a simulated chip |
+| `tools/flash.sh` | tested on a simulated chip; `check` also tested on a real BC-250 with the Winbond chip |
+| Boards with the Macronix chip | recognized by `tools/flash.sh`, not tested on a real board yet |
 | Full image, with factory settings | flashed with `flashrom` on a real BC-250; the chip, read back, was identical to the full image: it booted, found the system by itself, created the TPM from scratch, PCRs checked, and Secure Boot turned on after enrolling the keys |
 | *AMD fTPM configuration* menu | the screen displays correctly on a real BC-250; turning on, turning off and clearing were only tested in a virtual machine with a simulated TPM |
 | IOMMU with `linux/iommu.sh` | the same method runs on a real BC-250 with CachyOS; the script itself was tested in an isolated folder |
@@ -53,7 +54,8 @@ Nothing is emulated: the TPM is AMD's own, and the BIOS itself checks the signat
   sudo pacman -S --needed flashrom python git
   ```
 
-- Use a stable power supply and close other programs.
+- Use a stable power supply and close other programs. Never run two `flashrom` commands at the same time: they disturb each other.
+- Supported BIOS chips: Winbond W25Q128.V and Macronix MX25L12835F. The script finds out which one your board has.
 
 ### 2. Download
 
@@ -75,7 +77,9 @@ sudo tools/flash.sh check
 
 It creates a backup named `bios-backup-DATE-TIME.rom` in the current folder. **Copy it to another device.**
 
-Continue only if the last line is `Compatible. Nothing was written.` Any other message means that your BIOS is different from the P3.00 used as the base, or that something is missing. In that case, do not flash.
+`flashrom` may show a long warning about laptops. That warning alone is not an error.
+
+Continue only if the last line is `Compatible. Nothing was written.` Any other message means that your BIOS is different from the P3.00 used as the base, or that something is missing. In that case, do not flash. If it says that no supported chip was found, or that reading failed, open an issue with the full output, your distribution, your kernel (`uname -r`) and your `flashrom --version`.
 
 ### 4. Flash
 
@@ -110,7 +114,7 @@ It restores the same four parts and keeps your current settings. If the board do
 
 ### With an external programmer
 
-Chip: Winbond W25Q128, 16 MB, 3.3 V. Read the chip twice and keep the copy. Write the whole `bios/bc250-ftpm-secureboot.rom`. All settings go back to factory defaults, including the memory split: on the tested board, 8 GB went to video.
+Chip: Winbond W25Q128 or Macronix MX25L12835F, 16 MB, 3.3 V. The board also has a smaller 512 KB chip: do not write to it. Read the chip twice and keep the copy. Write the whole `bios/bc250-ftpm-secureboot.rom`. All settings go back to factory defaults, including the memory split: on the tested board, 8 GB went to video.
 
 ## Turning on Secure Boot
 
