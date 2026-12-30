@@ -1,0 +1,6 @@
+*.rom binary
+*.efi binary
+*.ffs binary
+*.bin binary
+*.der binary
+*.sh text eol=lf

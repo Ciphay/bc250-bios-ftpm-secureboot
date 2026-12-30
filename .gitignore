@@ -1,0 +1,5 @@
+src/build/
+__pycache__/
+*.o
+bios-backup-*
+*.key
