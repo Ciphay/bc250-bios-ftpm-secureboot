@@ -161,7 +161,7 @@ The BC-250 GPU gives no video when the IOMMU translates its memory accesses. The
 
    Continue only if it shows `OK`. If it shows `FAILED`, leave the IOMMU off and fix the problem it reports.
 
-   On Fedora, Bazzite and similar systems, the script uses the `iommu=pt` kernel argument instead. Restart once with the IOMMU still off and continue only if `linux/iommu.sh status` shows `iommu=pt: active`.
+   On Fedora, Bazzite and similar systems, restart once with the IOMMU still off and continue only if `linux/iommu.sh status` shows `fix: active`.
 2. Restart and enable *AMD CBS > NB Configuration > IOMMU: Enabled* in the BIOS. The duplicate option in *CPU Configuration* was removed because it did not enable the IOMMU on the tested board.
 3. Check the result:
 
@@ -181,7 +181,13 @@ sudo linux/iommu.sh remove
 
 What it does: a service puts the GPU's IOMMU group in `identity` early in the boot and only then loads `amdgpu`, which is blocked until that point. The script also rebuilds the initramfs; it supports `limine-mkinitcpio`, `mkinitcpio`, `dracut` and `update-initramfs`, but only CachyOS with Limine was used on the real board.
 
-On Fedora (`grubby`) and image-based systems (`rpm-ostree`), the initramfs is not rebuilt: `iommu=pt` puts every device in passthrough, not only the GPU. This path was only tested in a simulated system.
+On Fedora (`grubby`) and image-based systems (`rpm-ostree`), such as Bazzite, the initramfs is not rebuilt: the `modprobe.blacklist=amdgpu` kernel argument holds `amdgpu` back until the service runs. This path was only tested in a simulated system.
+
+On these systems:
+
+- If there is no video even with the IOMMU off, choose the previous entry in the boot menu, or press `e` there and delete `modprobe.blacklist=amdgpu`.
+- `remove` may ask for a restart and a second run before it deletes the service.
+- An earlier version of this script used `iommu=pt`. Running `install` again replaces it.
 
 ## Building from source
 
