@@ -23,7 +23,7 @@ Nothing is emulated: the TPM is AMD's own, and the BIOS itself checks the signat
 | Boards with the Macronix chip | supported by `tools/flash.sh` and tested on a simulated chip; the exact chip model of the second board below is not confirmed yet |
 | Full image, with factory settings | flashed with `flashrom` on a real BC-250; the chip, read back, was identical to the full image: it booted, found the system by itself, created the TPM from scratch, PCRs checked, and Secure Boot turned on after enrolling the keys |
 | *AMD fTPM configuration* menu | the screen displays correctly on a real BC-250; turning on, turning off and clearing were only tested in a virtual machine with a simulated TPM |
-| IOMMU with `linux/iommu.sh` | the same method runs on a real BC-250 with CachyOS; the script itself was tested in an isolated folder |
+| IOMMU with `linux/iommu.sh` | the same method runs on a real BC-250 with CachyOS; the script itself was tested in an isolated folder; the Fedora and Bazzite path was only simulated |
 | Flashing with an external programmer | not tested yet |
 | Other BC-250 units | one user flashed a second board, with a different BIOS chip: the BIOS menu opens and shows *TPM 2.0 Device Found*; Linux and Secure Boot on that board are not confirmed yet |
 
@@ -159,7 +159,9 @@ The BC-250 GPU gives no video when the IOMMU translates its memory accesses. The
    sudo linux/iommu.sh install
    ```
 
-   Continue only if it ends with `OK`. If it shows `FAILED`, leave the IOMMU off and fix the problem it reports.
+   Continue only if it shows `OK`. If it shows `FAILED`, leave the IOMMU off and fix the problem it reports.
+
+   On Fedora, Bazzite and similar systems, the script uses the `iommu=pt` kernel argument instead. Restart once with the IOMMU still off and continue only if `linux/iommu.sh status` shows `iommu=pt: active`.
 2. Restart and enable *AMD CBS > NB Configuration > IOMMU: Enabled* in the BIOS. The duplicate option in *CPU Configuration* was removed because it did not enable the IOMMU on the tested board.
 3. Check the result:
 
@@ -178,6 +180,8 @@ sudo linux/iommu.sh remove
 ```
 
 What it does: a service puts the GPU's IOMMU group in `identity` early in the boot and only then loads `amdgpu`, which is blocked until that point. The script also rebuilds the initramfs; it supports `limine-mkinitcpio`, `mkinitcpio`, `dracut` and `update-initramfs`, but only CachyOS with Limine was used on the real board.
+
+On Fedora (`grubby`) and image-based systems (`rpm-ostree`), the initramfs is not rebuilt: `iommu=pt` puts every device in passthrough, not only the GPU. This path was only tested in a simulated system.
 
 ## Building from source
 
