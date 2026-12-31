@@ -20,18 +20,19 @@ Nothing is emulated: the TPM is AMD's own, and the BIOS itself checks the signat
 | Boot, video, TPM and Secure Boot on a real BC-250 | works |
 | Flashing over P3.00, keeping the settings | the resulting image is the same one running on the real board |
 | `tools/flash.sh` | tested on a simulated chip; `check` also tested on a real BC-250 with the Winbond chip |
-| Boards with the Macronix chip | supported by `tools/flash.sh` and tested on a simulated chip; the exact chip model of the second board below is not confirmed yet |
+| Boards with the Macronix chip | supported by `tools/flash.sh` and tested on a simulated chip; the exact chip model of the other boards is not confirmed yet |
 | Full image, with factory settings | flashed with `flashrom` on a real BC-250; the chip, read back, was identical to the full image: it booted, found the system by itself, created the TPM from scratch, PCRs checked, and Secure Boot turned on after enrolling the keys |
 | *AMD fTPM configuration* menu | the screen displays correctly on a real BC-250; turning on, turning off and clearing were only tested in a virtual machine with a simulated TPM |
-| IOMMU with `linux/iommu.sh` | the same method runs on a real BC-250 with CachyOS; the script itself was tested in an isolated folder; the Fedora and Bazzite path was only simulated |
+| IOMMU on Linux 7.4 | on a real board, kernel 7.4.0 put the GPU in `identity` by itself, without `linux/iommu.sh`: video and acceleration work |
+| IOMMU with `linux/iommu.sh` | works on a second BC-250 with Bazzite, reported by its owner; on CachyOS the same method runs on a real board, but the script itself was only tested in an isolated folder; the Fedora (`grubby`) path was only simulated |
 | Flashing with an external programmer | not tested yet |
-| Other BC-250 units | one user flashed a second board, with a different BIOS chip: the BIOS menu opens and shows *TPM 2.0 Device Found*; Linux and Secure Boot on that board are not confirmed yet |
+| Other BC-250 units | two other owners flashed it and report it working; one of them, with a different BIOS chip and Bazzite, confirmed TPM 2.0, Secure Boot and IOMMU |
 
 ## Read before flashing
 
 - **Extra cores:** the P3.00 used as the base already included the `Bc250CoreUnlockDxe` module, which was not made in this project. It only acts if you enable *Unlock CPU Cores* in the BIOS menu; the factory setting is *Disabled*. On some boards these cores are defective and cause crashes.
 - **Secure Boot is off by default.** The components are already active, but you decide when to turn it on.
-- **IOMMU:** it is off by default. Before enabling it, see [IOMMU on Linux](#iommu-on-linux), or the screen may stay black.
+- **IOMMU:** it is off by default. On Linux 7.3 or older, it needs a fix first. Before enabling it, see [IOMMU on Linux](#iommu-on-linux), or the screen may stay black.
 - **Windows with BitLocker:** suspend BitLocker before flashing.
 - **Automatic fallback:** if the board fails to reach the system 6 times in a row, the BIOS goes back to the old Secure Boot components by itself. This does not protect against an interrupted flash.
 
@@ -151,7 +152,102 @@ In *Advanced > AMD fTPM configuration*:
 
 ## IOMMU on Linux
 
-The BC-250 GPU gives no video when the IOMMU translates its memory accesses. The script leaves only the GPU in passthrough (`identity`) and keeps the IOMMU active for the rest of the system. It needs `systemd`.
+The BC-250 GPU gives no video when the IOMMU translates its memory accesses. The GPU has to stay in passthrough (`identity`), while the IOMMU remains active for the rest of the system. Check your kernel version with `uname -r`:
+
+| Kernel | What to do |
+|---|---|
+| 7.4 or newer | Linux does this by itself for AMD integrated GPUs, so the script is not needed |
+| 7.3 or older, including LTS kernels | install `linux/iommu.sh` before enabling the IOMMU |
+
+### Linux 7.4 or newer
+
+Enable *AMD CBS > NB Configuration > IOMMU: Enabled* in the BIOS and start Linux. This command should show the GPU group in `identity`:
+
+```bash
+linux/iommu.sh status
+```
+
+`fix: not installed` is normal here. On the tested board, with kernel 7.4.0, Linux put only the GPU in `identity` without the script, and video and acceleration worked. If the screen stays black, set the IOMMU back to *Disabled* in the BIOS.
+
+- If you also keep an older kernel in the boot menu, install the script: that kernel still needs it when the IOMMU is on.
+- If the script is already installed, you can keep it. It finds the GPU group already in `identity` and only loads `amdgpu`.
+- Check your NVMe SSD as well: see [NVMe SSD errors on Linux 7.4](#nvme-ssd-errors-on-linux-74).
+
+### NVMe SSD errors on Linux 7.4
+
+With the IOMMU on, Linux 7.4 has a [bug with several NVMe SSD models](https://github.com/CachyOS/linux-cachyos/issues/1263): the SSD tries to read memory outside its area and the IOMMU blocks it. One owner of another computer reported corrupted files. It is not caused by this BIOS or by the BC-250.
+
+1. Use the computer normally for a few hours, because the errors can take a while to appear, and check:
+
+   ```bash
+   sudo dmesg | grep IO_PAGE_FAULT
+   ```
+
+   If there are no lines with `nvme`, nothing needs to be done.
+2. If there are, update the kernel, restart and check again. Newer kernels include the fix for more SSD models.
+3. If the errors continue, find the ID of your SSD, shown in the last pair of square brackets, such as `[2646:5017]`:
+
+   ```bash
+   lspci -nn | grep -i "non-volatile"
+   ```
+
+4. Turn on the fix with the command for your system. Replace `2646:5017` with the ID of your SSD.
+
+   **Bazzite and similar systems:**
+
+   ```bash
+   sudo rpm-ostree kargs --append-if-missing="nvme.quirks=2646:5017:dmapool_align_512"
+   systemctl reboot
+   ```
+
+   To undo it:
+
+   ```bash
+   sudo rpm-ostree kargs --delete-if-present="nvme.quirks=2646:5017:dmapool_align_512"
+   systemctl reboot
+   ```
+
+   **Fedora:**
+
+   ```bash
+   sudo grubby --update-kernel=ALL --args="nvme.quirks=2646:5017:dmapool_align_512"
+   systemctl reboot
+   ```
+
+   To undo it:
+
+   ```bash
+   sudo grubby --update-kernel=ALL --remove-args="nvme.quirks=2646:5017:dmapool_align_512"
+   systemctl reboot
+   ```
+
+   **CachyOS with Limine:** add this line to `/etc/default/limine`:
+
+   ```text
+   KERNEL_CMDLINE[default]+=" nvme.quirks=2646:5017:dmapool_align_512"
+   ```
+
+   Then run:
+
+   ```bash
+   sudo limine-mkinitcpio
+   systemctl reboot
+   ```
+
+   To undo it, delete the line and run the same commands.
+
+   If Linux does not start after this, choose the previous entry in the boot menu, or remove the argument there.
+5. Check that the fix is active. This should show `dmapool_align_512`, and the command in step 1 should no longer show lines with `nvme`:
+
+   ```bash
+   cat /sys/class/nvme/nvme*/quirks
+   ```
+
+If there were errors and your system uses Btrfs, `sudo btrfs scrub start -r /` looks for corrupted files without changing anything, and `sudo btrfs scrub status /` shows the result.
+
+### Linux 7.3 or older
+
+The script puts only the GPU in `identity`. It needs `systemd`.
 
 1. With the IOMMU still off, install the fix:
 
@@ -179,12 +275,13 @@ To remove the fix, disable the IOMMU in the BIOS first, and then run:
 sudo linux/iommu.sh remove
 ```
 
-What it does: a service puts the GPU's IOMMU group in `identity` early in the boot and only then loads `amdgpu`, which is blocked until that point. The script also rebuilds the initramfs; it supports `limine-mkinitcpio`, `mkinitcpio`, `dracut` and `update-initramfs`, but only CachyOS with Limine was used on the real board.
+What it does: a service puts the GPU's IOMMU group in `identity` early in the boot and only then loads `amdgpu`, which is blocked until that point. The script also rebuilds the initramfs; it supports `limine-mkinitcpio`, `mkinitcpio`, `dracut` and `update-initramfs`, but only CachyOS with Limine was used on a real board.
 
-On Fedora (`grubby`) and image-based systems (`rpm-ostree`), such as Bazzite, the initramfs is not rebuilt: the `modprobe.blacklist=amdgpu` kernel argument holds `amdgpu` back until the service runs. This path was only tested in a simulated system.
+On Fedora (`grubby`) and image-based systems (`rpm-ostree`), such as Bazzite, the initramfs is not rebuilt: the `modprobe.blacklist=amdgpu` kernel argument holds `amdgpu` back until the service runs. It works on a real board with Bazzite; the Fedora (`grubby`) path was only tested in a simulated system.
 
 On these systems:
 
+- Do not remove `modprobe.blacklist=amdgpu` while the IOMMU is on: the screen will stay black.
 - If there is no video even with the IOMMU off, choose the previous entry in the boot menu, or press `e` there and delete `modprobe.blacklist=amdgpu`.
 - `remove` may ask for a restart and a second run before it deletes the service.
 - An earlier version of this script used `iommu=pt`. Running `install` again replaces it.
@@ -204,7 +301,7 @@ Requires your board's P3.00, without this modification, and the AMD 4700S C0A BI
 | `src/bios` | build stages |
 | `src/efi`, `src/tcg` | TPM and boot measurements |
 | `src/sb` | Secure Boot, menu and factory keys |
-| `linux/` | IOMMU fix for the GPU |
+| `linux/` | IOMMU fix for the GPU, for Linux 7.3 or older |
 
 The stages are 1, 2, 4, 6, 8 and 11; the others were tests. The `.efi` files are already compiled. To recompile them, run `make -B` in `src/efi`, `src/tcg` or `src/sb`; it uses `clang` and `lld`. Five of the files used in the image change only in the timestamp. `ftpm-module-flashed.efi` is an earlier revision of `ftpm-module.c`; it stays inactive in the final version, where the TPM is provided by the components in `src/tcg`.
 
